@@ -1,0 +1,10 @@
+   <!-- Check that this HBox has TWO buttons -->
+    <HBox alignment="CENTER" spacing="15.0">
+        <Button fx:id="generateButton" onAction="#handleGenerateStop" prefWidth="150" style="..."/>
+        
+        <!-- *** MUST BE PRESENT AND MATCH PAUSERESUMEBUTTON *** -->
+        <Button fx:id="pauseResumeButton" onAction="#handlePauseResume" prefWidth="150" style="..."/>
+        <Button fx:id="restartButton" onAction="#handleRestart" prefWidth="150" text="Restart" />
+
+    </HBox>
+    <ProgressBar fx:id="primeProgressBar" prefWidth="300" />
