@@ -1,179 +1,135 @@
 package com.example;
 
 import java.io.IOException;
-import javafx.application.Platform;
+import javafx.application.Platform; // Import Platform
 import javafx.fxml.FXML;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
-import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleBooleanProperty;
-import javafx.scene.paint.Color;
 
 public class PrimaryController {
-
-    @FXML private TextField lowerBoundField;
-    @FXML private TextField upperBoundField;
-    @FXML private Button generateButton;
-    @FXML private Button pauseResumeButton; 
-    @FXML private TextArea primeOutputArea;
-    @FXML private Label statusLabel;
-    @FXML private ProgressBar primeProgressBar;
-    @FXML private Button restartButton;
-
-
-
-    private PrimeGeneratorTask currentTask;
-    private SimpleBooleanProperty isRunning = new SimpleBooleanProperty(false);
-    private SimpleBooleanProperty isPaused = new SimpleBooleanProperty(false); 
-    
-    private static final long DEFAULT_START = 2;
+    @FXML
+    private TextField lowerBoundField;
 
     @FXML
-    public void initialize() {
-        generateButton.textProperty().bind(
-            Bindings.when(isRunning)
-                    .then("Stop Generation")
-                    .otherwise("Start Generation")
-        );
-        
-        pauseResumeButton.textProperty().bind(
-            Bindings.when(isPaused)
-                    .then("Resume")
-                    .otherwise("Pause")
-        );
-        
-        pauseResumeButton.disableProperty().bind(isRunning.not());
-
-        statusLabel.setText("Ready");
-        statusLabel.setTextFill(Color.GRAY);
-    }
-@FXML
-private void handleRestart() {
-    stopTask(); // Stop current task
-    primeOutputArea.clear(); // Clear output
-    startTask(); // Start fresh with new bounds
-}
+    private TextField upperBoundField;
 
     @FXML
-    private void handleGenerateStop() {
-        if (isRunning.get()) {
-            stopTask();
-        } else {
-            startTask();
-        }
-    }
-    
-    
+    private TextField lowerBoundFibonacciField;
+
     @FXML
-    private void handlePauseResume() {
-        if (currentTask == null || !isRunning.get()) return;
+    private TextField upperBoundFibonacciField;
 
-        if (isPaused.get()) {
-            currentTask.resume();
-            isPaused.set(false);
-            updateStatus("Resuming generation...", Color.BLUE);
-        } else {
-            currentTask.pause();
-            isPaused.set(true);
-            updateStatus("Paused.", Color.ORANGE);
-        }
-    }
+    @FXML
+    private TextArea primeNumbersArea;
+    @FXML
+    private TextArea fibonacciArea;
 
-
-
-    private void startTask() {
-        try {
-            long start = parseLongOrDefault(lowerBoundField.getText(), DEFAULT_START);
-            Long end = parseLongOrNull(upperBoundField.getText());
-
-            currentTask = new PrimeGeneratorTask(start, end);
-            primeProgressBar.setVisible(true);
-if (end == null) {
-    primeProgressBar.setProgress(-1); // Indeterminate
-} else {
-    primeProgressBar.progressProperty().bind(currentTask.progressProperty());
-}
-
-
-            currentTask.messageProperty().addListener((obs, oldVal, newVal) -> {
-                if (newVal != null && !newVal.isEmpty()) {
-                    Platform.runLater(() -> primeOutputArea.appendText(newVal + "\n"));
-                }
-            });
-            
-            currentTask.valueProperty().addListener((obs, oldVal, newVal) -> {
-                if ("PAUSED".equals(newVal)) {
-                    updateStatus("PAUSED by user.", Color.ORANGE);
-                }
-            });
-
-
-            currentTask.setOnSucceeded(e -> cleanupTask("finished successfully.", Color.GREEN));
-            currentTask.setOnCancelled(e -> cleanupTask("stopped by user.", Color.ORANGE));
-            currentTask.setOnFailed(e -> {
-                cleanupTask("Error: " + currentTask.getException().getMessage(), Color.RED);
-                currentTask.getException().printStackTrace();
-            });
-
-            Thread thread = new Thread(currentTask);
-            thread.setDaemon(true); 
-            thread.start();
-            
-            isRunning.set(true);
-            isPaused.set(false);
-            String endMsg = (end == null) ? "Indefinitely" : String.valueOf(end);
-            updateStatus("Generating primes from " + start + " to " + endMsg + "...", Color.BLUE);
-
-        } catch (NumberFormatException e) {
-            updateStatus("Invalid number format in bounds.", Color.RED);
-        }
-    }
-
-    private void stopTask() {
-        if (currentTask != null) {
-            currentTask.stopGeneration();
-        }
-    }
-    
-    private void cleanupTask(String message, Color color) {
-        isRunning.set(false);
-        isPaused.set(false);
-        updateStatus("Generation " + message, color);
-        primeProgressBar.progressProperty().unbind();
-        primeProgressBar.setProgress(0);
-        primeProgressBar.setVisible(false);
-
-    }
-    
-    private void updateStatus(String message, Color color) {
-        Platform.runLater(() -> {
-            statusLabel.setText(message);
-            statusLabel.setTextFill(color);
-        });
-    }
-
-    private long parseLongOrDefault(String text, long defaultValue) throws NumberFormatException {
-        if (text == null || text.trim().isEmpty()) {
-            return defaultValue;
-        }
-        return Long.parseLong(text.trim());
-    }
-
-    private Long parseLongOrNull(String text) throws NumberFormatException {
-        if (text == null || text.trim().isEmpty()) {
-            return null;
-        }
-        return Long.parseLong(text.trim());
-    }
-    
     @FXML
     private void switchToSecondary() throws IOException {
-        if (isRunning.get() && currentTask != null) {
-            currentTask.stopGeneration();
-        }
         App.setRoot("secondary");
+    }
+
+    private ThreadManager primeNumberGenerator;
+    private Thread fibonacciGenerator;
+    private int currentPrimeNumber = 2;
+    private int u0 = 0, u1 = 1, currentFibonacciNumber = 1;
+
+    private boolean isPaused = false;
+    private SharedData object = new SharedData();
+
+    @FXML
+    private void generatePrimes() {
+        int lowerBound = tryParse(lowerBoundField.getText(), 2);
+        if (lowerBound < 2) {
+            lowerBound = 2;
+        }
+        Integer upperBound = tryParse(upperBoundField.getText(), null);
+        if (primeNumberGenerator == null || !primeNumberGenerator.isAlive()) {
+            primeNumberGenerator = new ThreadManager(object, primeNumbersArea, lowerBound, upperBound);
+            primeNumberGenerator.start();
+        }
+    }
+
+    @FXML
+    private void generateFibonacci() {
+        int lowerBound = tryParse(lowerBoundFibonacciField.getText(), 2);
+        if (lowerBound < 2) {
+            lowerBound = 2;
+        }
+        Integer upperBound = tryParse(upperBoundFibonacciField.getText(), null);
+        if (fibonacciGenerator == null || !fibonacciGenerator.isAlive()) {
+            fibonacciGenerator = new Thread(() -> {
+                if (upperBound != null) {
+                    for (; currentFibonacciNumber <= upperBound;) {
+                        final int fibValue = getNextFibonacciNumber();
+                        Platform.runLater(() -> fibonacciArea.appendText(" %d".formatted(fibValue))); // Update UI on FX thread
+                        try {
+                            Thread.sleep(500);
+                        } catch (InterruptedException e) {
+                            // e.printStackTrace();
+                        }
+                    }
+                } else {
+                    while (true) {
+                        final int fibValue = getNextFibonacciNumber();
+                        Platform.runLater(() -> fibonacciArea.appendText(" %d".formatted(fibValue))); // Update UI on FX thread
+                        try {
+                            Thread.sleep(500);
+                        } catch (InterruptedException e) {
+                            // e.printStackTrace();
+                        }
+                    }
+                }
+            });
+            fibonacciGenerator.start();
+        }
+    }
+
+    @FXML
+    private void handlePauseResume() throws InterruptedException {
+        System.out.println("Current thread id: "+ Thread.currentThread().threadId());
+        if (primeNumberGenerator != null && primeNumberGenerator.isAlive()) {
+            isPaused = !isPaused;
+            primeNumberGenerator.setIsPaused(isPaused);
+            if(!isPaused){
+                object.resume();
+            }
+        }
+    }
+
+    private Integer tryParse(String numberStr, Integer defaultValue) {
+        try {
+            return Integer.parseInt(numberStr);
+        } catch (Exception e) {
+            return defaultValue;
+        }
+    }
+    // ... rest of the helper methods remain the same ...
+    private int getNextPrimeNumber() {
+        while (true) {
+            currentPrimeNumber++;
+            if (isPrime(currentPrimeNumber)) {
+                return currentPrimeNumber;
+            }
+        }
+    }
+
+    private boolean isPrime(int number) {
+        boolean prime = true;
+        int half = number / 2;
+        for (int i = 2; i <= half; i++) {
+            if (number % i == 0) {
+                prime = false;
+                break;
+            }
+        }
+        return prime;
+    }
+
+    private int getNextFibonacciNumber() {
+        u0 = u1;
+        u1 = currentFibonacciNumber;
+        currentFibonacciNumber = u0 + u1;
+        return currentFibonacciNumber;
     }
 }

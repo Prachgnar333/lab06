@@ -1,0 +1,6 @@
+com\example\PrimaryController.class
+com\example\SecondaryController.class
+module-info.class
+com\example\App.class
+com\example\ThreadManager.class
+com\example\SharedData.class
